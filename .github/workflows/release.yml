@@ -1,18 +1,22 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (X.Y.Z)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
-  # Publish only what passed the full suite on every platform at this exact tag.
+  # Publish only what passed the full suite on every platform at this commit.
   test:
     uses: ./.github/workflows/ci.yml
 
@@ -20,23 +24,63 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       id-token: write # trusted publishing to PyPI
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # A tag pushed ahead of the version bump ships installers that pin the previous
-      # release. Fail the release rather than publish a mismatched one.
-      - name: Verify the tag matches the pinned version
+      - name: Verify the requested version
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo '::error::Release must run from main'; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo '::error::Expected a version in X.Y.Z format'; exit 1; }
           pinned=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
-          tag="${GITHUB_REF_NAME#v}"
-          if [ "$pinned" != "$tag" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match pyproject version $pinned"
+          if [ "$pinned" != "$VERSION" ]; then
+            echo "::error::Requested version $VERSION does not match pyproject version $pinned"
             exit 1
           fi
+
+      - name: Read the reviewed release notes
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          awk -v version="$VERSION" '
+            /^## / {
+              if (found) exit
+              found = index($0, "## [" version "](") == 1
+              next
+            }
+            found { print; if (NF) has_notes = 1 }
+            END { if (!has_notes) exit 1 }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md" || {
+            echo "::error::Missing changelog notes for $VERSION"
+            exit 1
+          }
+
+      - name: Verify or create the release tag
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          ref="refs/tags/v$VERSION"
+          git fetch origin --prune --prune-tags
+          if git show-ref --verify --quiet "$ref"; then
+            tagged_commit=$(git rev-parse "$ref^{commit}")
+            if [[ "$tagged_commit" != "$GITHUB_SHA" ]]; then
+              echo "::error::$ref points to $tagged_commit instead of $GITHUB_SHA"
+              exit 1
+            fi
+          else
+            git push origin "$GITHUB_SHA:$ref"
+          fi
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: gh release create "v$VERSION" --verify-tag --draft --title "v$VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v3
@@ -44,4 +88,10 @@ jobs:
       - name: Publish to PyPI
         run: |
           uv build
-          uv publish --trusted-publishing automatic
+          uv publish --trusted-publishing always --check-url https://pypi.org/simple/
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: gh release edit "v$VERSION" --verify-tag --draft=false --latest

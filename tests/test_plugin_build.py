@@ -218,8 +218,7 @@ def test_first_run_installers_pin_the_plugin_cli_version():
     version = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["project"]["version"]
     scripts = PLUGIN_ROOT / "scripts"
 
-    # Every host manifest takes the release version, and release-please bumps each one. The release
-    # workflow runs this suite at the tag and rejects a tag that disagrees with pyproject.
+    # Every host manifest takes the release version, checked before publication.
     manifests = {"plugin/.antigravity-plugin/plugin.json": json.loads,
                  "plugin/.claude-plugin/plugin.json": json.loads,
                  "plugin/.codex-plugin/plugin.json": json.loads,
@@ -229,11 +228,13 @@ def test_first_run_installers_pin_the_plugin_cli_version():
         assert parse((REPO_ROOT / relative).read_text(encoding="utf-8"))["version"] == version
     # OpenCode records no version for file plugins, so the plugin carries its own constant.
     opencode = "plugin/opencode/dotbrain.js"
-    assert re.findall(r'^const VERSION = "([^"]+)" // x-release-please-version$',
+    assert re.findall(r'^const VERSION = "([^"]+)"$',
                       (REPO_ROOT / opencode).read_text(encoding="utf-8"), re.M) == [version]
-    release = json.loads((REPO_ROOT / "release-please-config.json").read_text(encoding="utf-8"))
-    bumped = {entry["path"] if isinstance(entry, dict) else entry
-              for entry in release["packages"]["."]["extra-files"]}
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("bump", REPO_ROOT / "scripts" / "bump.py")
+    bump = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bump)
+    bumped = {path for path, _ in bump.SITES}
     assert {*manifests, opencode} <= bumped
     assert __version__ == version
     lock = tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
