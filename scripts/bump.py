@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rewrite the release version everywhere it is pinned.
 
-Usage: python scripts/bump.py 0.1.4
+Usage: python scripts/bump.py X.Y.Z
 
 tests/test_plugin_build.py asserts they stay in lockstep.
 """
@@ -19,6 +19,9 @@ SITES = [
     ("plugin/.claude-plugin/plugin.json", r'"version": "([^"]+)"'),
     ("plugin/.antigravity-plugin/plugin.json", r'"version": "([^"]+)"'),
     ("plugin/.codex-plugin/plugin.json", r'"version": "([^"]+)"'),
+    ("plugin/plugin.yaml", r'^version: ([^\s]+)'),
+    ("plugin/index.js", r'VERSION = "([^"]+)"'),
+    ("plugin/opencode/dotbrain.js", r'VERSION = "([^"]+)"'),
     ("plugin/scripts/install.sh", r'DOTBRAIN_VERSION="([^"]+)"'),
     ("plugin/scripts/install.ps1", r'DotbrainVersion = "([^"]+)"'),
 ]
@@ -54,7 +57,7 @@ if __name__ == "__main__":
     for relpath in bump(target):
         print(f"{relpath} -> {target}")
     print(
-        "\nManual preparation only; normal releases use Release Please.\n"
+        "\nPrepare the changelog for the release.\n"
         "Next: run uv lock and review the version changes on a dedicated branch.\n"
         "See .github/RELEASING.md before committing or publishing."
     )

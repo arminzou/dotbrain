@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
-  # The release workflow runs the same matrix at the tag before it publishes.
+  # The release workflow runs the same matrix on the selected commit.
   workflow_call:
 
 env:
