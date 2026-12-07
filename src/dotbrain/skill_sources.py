@@ -122,8 +122,8 @@ def selection_files(home: Path) -> list[Path]:
 # ---------------------------------------------------------------------------
 
 def _repo_path(name: str) -> str:
-    if not _NAME.fullmatch(name):
-        raise ValueError(f"invalid skill repository name {name!r}; use letters, digits, '.', '_' or '-'")
+    if not all(_NAME.fullmatch(part) for part in name.split("/")):
+        raise ValueError(f"invalid skill repository name {name!r}; use '/'-separated names with letters, digits, '.', '_' or '-'")
     return f"skills/{name}"
 
 
@@ -145,7 +145,7 @@ def _git(home: Path, run: Runner, *args: str, timeout: float | None = None) -> s
 def repositories(home: Path) -> list[str]:
     """Names of the skill repositories the home declares."""
     return [path.removeprefix("skills/") for path in home_sync.declared_submodules(home)
-            if path.startswith("skills/") and "/" not in path.removeprefix("skills/")]
+            if path.startswith("skills/")]
 
 
 def _commit(home: Path, run: Runner, message: str, *pathspecs: str) -> None:
@@ -158,6 +158,8 @@ def add(home: Path, url: str, *, name: str | None = None, ref: str | None = None
     _require_home_repo(home, run)
     name = name or re.sub(r"\.git$", "", url.rstrip("/").replace("\\", "/").rsplit("/", 1)[-1].rsplit(":", 1)[-1])
     path = _repo_path(name)
+    skills_root = paths.confined_path(home, "skills")
+    paths.confined_path(skills_root, name)
     if os.path.lexists(home / path):
         raise ValueError(f"{home / path} already exists; choose another --name")
     _git(home, run, "submodule", "add", "--quiet", "--", url, path, timeout=home_sync.SUBMODULE_TIMEOUT_SECONDS)

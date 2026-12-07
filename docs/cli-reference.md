@@ -260,7 +260,7 @@ dotbrain skills add [OPTIONS] URL
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `--name` *text* | — | Folder under ~/dotbrain/skills; defaults to the repository name. |
+| `--name` *text* | — | Path under ~/dotbrain/skills, such as ui-design/example; defaults to the repository name. |
 | `--ref` *text* | — | Tag, branch or commit to pin instead of the default branch. |
 | `--home` *path* | — | Override the private data root. |
 | `--json` | — | Emit one structured result. |

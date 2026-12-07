@@ -256,7 +256,7 @@ dotbrain skills add [OPTIONS] URL
 
 | 选项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `--name` *text* | — | ~/dotbrain/skills 下的文件夹名；默认用仓库名。 |
+| `--name` *text* | — | ~/dotbrain/skills 下的路径，例如 ui-design/example；默认用仓库名。 |
 | `--ref` *text* | — | 固定到这个 tag、分支或提交，而不是默认分支。 |
 | `--home` *path* | — | 覆盖私有数据目录。 |
 | `--json` | — | 输出一个结构化结果。 |

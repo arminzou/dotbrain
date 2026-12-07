@@ -89,7 +89,8 @@ dotbrain skills update pstack --ref v0.15.36                    # a tag, branch 
 dotbrain skills remove pstack                                   # deselect everywhere, remove, commit
 ```
 
-- **`add`** clones the repository into `skills/<name>` (`--name` changes the folder, `--ref` pins
+- **`add`** clones the repository into `skills/<name>` (`--name` accepts a nested path such as
+  `ui-design/example`, and `--ref` pins
   a version), refuses one without any `SKILL.md`, commits it, and lists the `link` command for
   each skill it found. It selects nothing.
 - **`update`** moves each repository to its remote's latest commit, or one repository to `--ref`,

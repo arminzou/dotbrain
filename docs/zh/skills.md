@@ -79,7 +79,7 @@ dotbrain skills update pstack --ref v0.15.36                    # tag、分支�
 dotbrain skills remove pstack                                   # 处处取消选择、移除、提交
 ```
 
-- **`add`** 把仓库克隆到 `skills/<name>`（`--name` 改文件夹名，`--ref` 固定版本），没有任何 `SKILL.md`
+- **`add`** 把仓库克隆到 `skills/<name>`（`--name` 支持 `ui-design/example` 这样的嵌套路径，`--ref` 固定版本），没有任何 `SKILL.md`
   的仓库会被拒绝。它提交仓库，并为找到的每个 skill 列出对应的 `link` 命令。它不会选择任何 skill。
 - **`update`** 把每个仓库移到远程的最新提交，或者把一个仓库移到 `--ref`，逐个提交，然后重新链接
   所有项目和全局目录，让选中 bundle 里新增的 skills 出现、被删的消失。

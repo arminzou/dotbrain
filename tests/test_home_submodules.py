@@ -278,6 +278,42 @@ def test_skills_add_commits_the_repository_and_lists_its_skills(root: Path):
     assert "skills/second" in home_sync.declared_submodules(home)
 
 
+def test_nested_skill_repository_can_be_added_updated_and_removed(root: Path):
+    home = root / "home"
+    url = (root / "ext.git").as_posix()
+    name = "ui-design/example"
+
+    result = CliRunner().invoke(app, ["skills", "add", url, "--name", name, "--home", str(home)])
+
+    assert result.exit_code == 0, result.output
+    assert "dotbrain skills link ui-design/example/how" in result.output
+    assert name in skill_sources.repositories(home)
+    assert skill_sources.update(home, (name,)) == ([], {})
+    assert skill_sources.remove(home, name)[-1] == f"removed skills/{name}"
+    assert not (home / "skills" / name).exists()
+    assert git(home, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize("name", ["../escape", "group/../escape", "/absolute", "group//name", "group\\\\name"])
+def test_skills_add_rejects_unsafe_repository_paths(root: Path, name: str):
+    with pytest.raises(ValueError, match="invalid skill repository"):
+        skill_sources.add(root / "home", (root / "ext.git").as_posix(), name=name)
+
+
+def test_skills_add_rejects_symlink_outside_library(root: Path, tmp_path: Path):
+    home = root / "home"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    try:
+        (home / "skills" / "redirect").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("directory symlinks are unavailable")
+
+    with pytest.raises(ValueError, match="path escapes"):
+        skill_sources.add(home, (root / "ext.git").as_posix(), name="redirect/example")
+    assert not (outside / "example").exists()
+
+
 def test_skills_add_without_skills_leaves_nothing_behind(root: Path, tmp_path: Path):
     home = root / "home"
     git(root, "init", "-q", "--bare", "-b", "main", "plain.git")

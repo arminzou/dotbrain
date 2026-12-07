@@ -591,7 +591,7 @@ def _library_home(home: Optional[Path]) -> Path:
 
 @skills_app.command("add")
 def skills_add(url: str = typer.Argument(..., help="Git URL of the skill repository."),
-               name: Optional[str] = typer.Option(None, "--name", help="Folder under ~/dotbrain/skills; defaults to the repository name."),
+               name: Optional[str] = typer.Option(None, "--name", help="Path under ~/dotbrain/skills, such as ui-design/example; defaults to the repository name."),
                ref: Optional[str] = typer.Option(None, "--ref", help="Tag, branch or commit to pin instead of the default branch."),
                home: HomeOption = None, json_output: JsonOption = False) -> None:
     """Add a skill repository to ~/dotbrain/skills as a submodule of the home and commit it."""
