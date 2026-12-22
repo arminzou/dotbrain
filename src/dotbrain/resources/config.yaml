@@ -33,3 +33,9 @@ version: 4
 #
 # profiles:
 #   claude-code: [~/.claude-work]
+#
+# Opt specific runtimes out of global skill links while keeping their dotbrain plugin:
+#
+# runtimes:
+#   hermes:
+#     global-skills: false

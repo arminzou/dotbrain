@@ -54,6 +54,10 @@ profiles:                     # extra Claude Code and Codex homes
   claude-code: [~/.claude-work]
   codex: [~/.codex-work]
 
+runtimes:                     # optional per-runtime global delivery settings
+  hermes:
+    global-skills: false      # keep the dotbrain plugin without global skill links
+
 skills:                       # global skills, under ~/dotbrain/skills/
   - my-collection/my-skill
   - another-collection        # select every descendant skill
@@ -141,6 +145,11 @@ Claude Code and Codex receive skills in `<home>/skills` for their default homes 
 and `~/.codex`) and each extra home listed in `profiles`. Missing profile homes are silently
 skipped, so the file can be shared across machines. Other runtimes keep their own relocation
 variables and plugin installation, and do not accept profiles.
+
+To opt a runtime out of global skill links while keeping its dotbrain plugin installed and checked,
+set `runtimes.<runtime>.global-skills: false`. The next `dotbrain skills link --scope global`
+prunes dotbrain-managed links from that runtime's skills directory without touching user-owned
+skills, and `dotbrain doctor` treats the opt-out as healthy.
 
 Homes inside a wired checkout or worktree are rejected before their links are changed; symlinked
 home directories are supported. Doctor also checks the dotbrain plugin in each Claude Code home.

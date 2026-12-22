@@ -47,7 +47,9 @@ def test_configuration_doc_examples_match_runtime_config(tmp_path: Path, page: s
     assert config.load_project_subagents(dotbrain_home, "demo") == tuple(project_doc["subagents"])
 
     assert loaded_global.profiles == global_doc["profiles"]
+    assert loaded_global.runtimes["hermes"].global_skills is False
     assert loaded_global.skills == tuple(global_doc["skills"])
     assert loaded_global.subagents == tuple(global_doc["subagents"])
     loaded_skills = skills.load_global_config(dotbrain_home)
     assert loaded_skills.global_extra == tuple(global_doc["skills"])
+    assert loaded_skills.excluded_runtimes == frozenset({"hermes"})

@@ -21,6 +21,7 @@ class GlobalConfig:
 
     global_extra: tuple[str, ...] = ()
     profiles: dict[str, list[str]] = field(default_factory=dict)
+    excluded_runtimes: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -84,7 +85,8 @@ def load_global_config(dotbrain_home: Path) -> GlobalConfig:
     from dotbrain import config
 
     cfg = config.load_config(dotbrain_home)
-    return GlobalConfig(global_extra=cfg.skills, profiles=cfg.profiles)
+    excluded = frozenset(key for key, rc in cfg.runtimes.items() if not rc.global_skills)
+    return GlobalConfig(global_extra=cfg.skills, profiles=cfg.profiles, excluded_runtimes=excluded)
 
 
 def project_link_set(extras: Iterable[str]) -> tuple[str, ...]:

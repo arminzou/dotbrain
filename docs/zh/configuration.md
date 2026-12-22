@@ -52,6 +52,10 @@ profiles:                     # extra Claude Code and Codex homes
   claude-code: [~/.claude-work]
   codex: [~/.codex-work]
 
+runtimes:                     # optional per-runtime global delivery settings
+  hermes:
+    global-skills: false      # keep the dotbrain plugin without global skill links
+
 skills:                       # global skills, under ~/dotbrain/skills/
   - my-collection/my-skill
   - another-collection        # select every descendant skill
@@ -143,6 +147,11 @@ Dotbrain 插件放在 `~/.gemini/config/plugins/dotbrain`。
 Claude Code 和 Codex 的 skills 会链接到默认主目录（`~/.claude` 和 `~/.codex`）及 `profiles` 中每个额外
 主目录下的 `skills/`。本机不存在的 profile 主目录会静默跳过，方便多台机器共享此文件。其他 runtime 继续
 沿用各自的路径重定位变量和插件安装方式，不接受 profiles。
+
+如果某个 runtime 需要保留 dotbrain 插件，但不想接收全局 skills 软链，可以在 `config.yaml` 中设置
+`runtimes.<runtime>.global-skills: false`。下次运行 `dotbrain skills link --scope global` 时，
+dotbrain 会清理该 runtime skills 目录中由 dotbrain 管理的旧软链并保留用户自己的 skills，`dotbrain doctor`
+也会将其视为正常状态。
 
 位于已连接 checkout 或 worktree 内的主目录会被拒绝，其中的链接不会被改动；主目录及其上级目录可以是
 符号链接。Doctor 还会检查每个 Claude Code 主目录是否安装了 dotbrain 插件。

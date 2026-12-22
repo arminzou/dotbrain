@@ -177,8 +177,11 @@ def link_global(home: Path, kind: str, runtime: str = "all", *, user_home: Path 
         # Installed but never set up: say how, rather than deliver unasked and undo a removal.
         result.notices += [f"{rt.label} is installed; run `dotbrain bootstrap --runtime {rt.name}` to deliver dotbrain to it"
                            for rt in selected if rt.name in HOME_DELIVERY and rt.key not in targets and runtimes.installed(rt)]
+    excluded = cfg.excluded_runtimes if kind == "skills" else frozenset()
     destinations = [(k, dest) for k in keys for dest in targets[k]]
-    for _, dest in destinations:
+    for k, dest in destinations:
+        if k in excluded and k != "cursor":
+            continue
         if dest.is_symlink() or (dest.exists() and not dest.is_dir()):
             result.warnings.append(f"{dest}: foreign asset directory conflicts with delivery")
             return result
@@ -193,8 +196,13 @@ def link_global(home: Path, kind: str, runtime: str = "all", *, user_home: Path 
     for k, dest in destinations:
         try:
             if kind == "skills":
-                linked = (cursor.deliver(home, dest, cfg.global_extra, scopes=(user_home,), global_scope=True) if k == "cursor" else
-                          skills.link_into(home, dest, cfg.global_extra, label=k, prune_owned_only=True, preserve_collisions=True))
+                selection = () if k in excluded else cfg.global_extra
+                if k == "cursor":
+                    linked = cursor.deliver(home, dest, selection, scopes=(user_home,), global_scope=True)
+                elif k in excluded and (dest.is_symlink() or not dest.is_dir()):
+                    linked = skills.LinkResult()
+                else:
+                    linked = skills.link_into(home, dest, selection, label=k, prune_owned_only=True, preserve_collisions=True)
             else:
                 linked = subagents.link_files_into(home, dest, [files[k] for files in resolved.values() if k in files],
                                                    label=k, preserve_collisions=True, runtime=k)

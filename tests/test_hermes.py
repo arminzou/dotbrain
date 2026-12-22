@@ -365,3 +365,66 @@ def test_doctor_ignores_unowned_runtime_delivery(dotbrain_home, tmp_path):
     foreign = hermes.plugin_dir(user / ".hermes")
     foreign.mkdir(parents=True)
     assert not [f for f in doctor._check_machine(dotbrain_home, user) if "hermes" in f.message]
+
+
+def test_runtime_global_skills_opt_out_keeps_plugin_and_prunes_managed_links(dotbrain_home, tmp_path, fake_hermes):
+    calls, run = fake_hermes
+    user = tmp_path / "user"
+    hermes_home = user / ".hermes"
+
+    # First deliver normally with a global skill and a user-owned skill.
+    foreign_skill = hermes_home / "skills" / "mine"
+    foreign_skill.mkdir(parents=True)
+    _global_extra(dotbrain_home, "misc/discovery-test")
+    first = assets.link_global(dotbrain_home, "skills", "hermes", user_home=user, run=run)
+    assert first.warnings == []
+    assert (hermes_home / "skills/discovery-test").is_symlink()
+    assert hermes.state(hermes_home) == "current"
+
+    # Opt Hermes out of global skills while keeping the global skills list for other runtimes.
+    (dotbrain_home / "config.yaml").write_text(
+        "skills:\n  - misc/discovery-test\nruntimes:\n  hermes:\n    global-skills: false\n",
+        encoding="utf-8",
+    )
+    (hermes_home / "config.yaml").write_text("plugins:\n  enabled: [dotbrain]\n", encoding="utf-8")
+
+    # Re-linking prunes dotbrain-managed links, preserves user skills, and still delivers to other runtimes.
+    relinked = assets.link_global(dotbrain_home, "skills", "all", user_home=user, run=run)
+    assert relinked.warnings == []
+    assert "hermes/discovery-test" in relinked.pruned
+    assert not (hermes_home / "skills/discovery-test").exists()
+    assert foreign_skill.is_dir()
+    assert (user / ".claude/skills/discovery-test").is_symlink()
+    assert (user / ".codex/skills/discovery-test").is_symlink()
+
+    # Plugin updates still run when global skills are disabled.
+    (hermes.plugin_dir(hermes_home) / "plugin.yaml").unlink()
+    assert hermes.state(hermes_home) == "stale"
+    repaired = assets.link_global(dotbrain_home, "skills", "hermes", user_home=user, run=run)
+    assert repaired.warnings == []
+    assert repaired.linked == ["hermes/plugins/dotbrain"]
+    assert hermes.state(hermes_home) == "current"
+
+    # Doctor reports 0 errors/warnings for Hermes while still checking plugin health.
+    findings = doctor._check_machine(dotbrain_home, user)
+    hermes_findings = [f for f in findings if "hermes" in f.message]
+    assert not [f for f in hermes_findings if f.status in ("error", "warn")]
+    assert any(f.status == "ok" and "global skills disabled" in f.message for f in hermes_findings)
+
+    (hermes.plugin_dir(hermes_home) / "plugin.yaml").unlink()
+    stale_warnings = [f.message for f in doctor._check_machine(dotbrain_home, user) if f.status == "warn" and "hermes" in f.message]
+    assert any("plugin copy is stale" in m for m in stale_warnings)
+
+
+def test_runtime_global_skills_opt_out_does_not_create_missing_skills_dir(dotbrain_home, tmp_path, fake_hermes):
+    _, run = fake_hermes
+    user = tmp_path / "user"
+    hermes_home = user / ".hermes"
+    (dotbrain_home / "config.yaml").write_text(
+        "skills:\n  - misc/discovery-test\nruntimes:\n  hermes:\n    global-skills: false\n",
+        encoding="utf-8",
+    )
+    result = assets.link_global(dotbrain_home, "skills", "hermes", user_home=user, run=run)
+    assert result.warnings == []
+    assert hermes.state(hermes_home) == "current"
+    assert not (hermes_home / "skills").exists()

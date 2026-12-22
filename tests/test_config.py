@@ -92,6 +92,37 @@ def test_load_config_empty_file_returns_defaults(tmp_path: Path):
     (tmp_path / "config.yaml").write_text("")
     cfg = config.load_config(tmp_path)
     assert cfg.beads_server.host == ""
+    assert cfg.runtimes == {}
+
+
+def test_load_config_parses_runtimes_and_normalizes_keys(tmp_path: Path):
+    (tmp_path / "config.yaml").write_text(textwrap.dedent("""\
+        version: 4
+        runtimes:
+          hermes:
+            global-skills: false
+          claude:
+            global-skills: true
+    """))
+    cfg = config.load_config(tmp_path)
+    assert cfg.runtimes == {
+        "hermes": config.RuntimeConfig(global_skills=False),
+        "claude-code": config.RuntimeConfig(global_skills=True),
+    }
+
+
+@pytest.mark.parametrize("body,match", [
+    ("runtimes: []\n", "expected a YAML mapping"),
+    ("runtimes:\n  bogus: {}\n", "unknown runtime"),
+    ("runtimes:\n  claude: {}\n  claude-code: {}\n", "duplicate entry"),
+    ("runtimes:\n  hermes: []\n", "expected a YAML mapping"),
+    ("runtimes:\n  hermes:\n    unknown-key: true\n", "unknown option"),
+    ("runtimes:\n  hermes:\n    global-skills: 'no'\n", "must be true or false"),
+])
+def test_load_config_rejects_invalid_runtimes(tmp_path: Path, body: str, match: str):
+    (tmp_path / "config.yaml").write_text(body, encoding="utf-8")
+    with pytest.raises(ValueError, match=match):
+        config.load_config(tmp_path)
 
 
 def test_load_config_falls_back_to_old_format(tmp_path: Path):

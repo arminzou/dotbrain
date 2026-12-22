@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from dotbrain import paths
+from dotbrain import paths, runtimes
 
 
 # ---------------------------------------------------------------------------
@@ -48,6 +48,12 @@ class SyncConfig:
     max_file_size: int = 1024 ** 2  # bytes
 
 
+@dataclass(frozen=True)
+class RuntimeConfig:
+    """Per-runtime settings from the optional ``runtimes:`` section of config.yaml."""
+    global_skills: bool = True
+
+
 @dataclass
 class DotbrainConfig:
     """Parsed representation of config.yaml (schema v4)."""
@@ -56,6 +62,7 @@ class DotbrainConfig:
     sync: SyncConfig = field(default_factory=SyncConfig)
     # Extra Claude Code / Codex runtime homes that receive global skills and subagents.
     profiles: dict[str, list[str]] = field(default_factory=dict)
+    runtimes: dict[str, RuntimeConfig] = field(default_factory=dict)
     skills: tuple[str, ...] = ()  # global skills
     subagents: tuple[str, ...] = ()  # global custom subagents
 
@@ -115,6 +122,30 @@ def _parse_sync(data: dict, location: str) -> SyncConfig:
                       else parse_size(size, f"{location}: sync.max-file-size"))
 
 
+def _parse_runtimes(value: Any, location: str) -> dict[str, RuntimeConfig]:
+    section = _mapping(value, f"{location}: runtimes")
+    parsed: dict[str, RuntimeConfig] = {}
+    for raw_name, raw_opts in section.items():
+        name = raw_name.strip().lower() if isinstance(raw_name, str) else ""
+        rt = runtimes.find(name) if name else None
+        if rt is None:
+            raise ValueError(
+                f"{location}: runtimes.{raw_name}: unknown runtime "
+                f"(expected one of {', '.join(runtimes.RUNTIMES)})"
+            )
+        if rt.key in parsed:
+            raise ValueError(f"{location}: runtimes: duplicate entry for runtime '{rt.name}'")
+        opts = _mapping(raw_opts, f"{location}: runtimes.{raw_name}")
+        unknown = sorted(set(opts) - {"global-skills"})
+        if unknown:
+            raise ValueError(f"{location}: runtimes.{raw_name}: unknown option(s): {', '.join(unknown)}")
+        global_skills = opts.get("global-skills", True)
+        if not isinstance(global_skills, bool):
+            raise ValueError(f"{location}: runtimes.{raw_name}.global-skills must be true or false")
+        parsed[rt.key] = RuntimeConfig(global_skills=global_skills)
+    return parsed
+
+
 def load_config(dotbrain_home: Path) -> DotbrainConfig:
     """Load ``config.yaml``; transparently reads old ``dotbrain.yaml`` as fallback."""
     import yaml  # deferred: only needed when this function is called
@@ -147,6 +178,7 @@ def load_config(dotbrain_home: Path) -> DotbrainConfig:
         ),
         sync=_parse_sync(data, str(path)),
         profiles=parse_profiles(data.get("profiles"), str(path)),
+        runtimes=_parse_runtimes(data.get("runtimes"), str(path)),
         skills=skills._clean(data.get("skills")),
         subagents=skills._clean(data.get("subagents")),
     )

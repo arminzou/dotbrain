@@ -155,7 +155,10 @@ def _check_machine(root: Path, home: Path) -> list[Finding]:
                     findings.extend(_check_plugin(home, runtime, runtime_home=receiver.parent))
                     claude_profiles.append(receiver.parent)
                 if runtime == "cursor" and kind == "skills":
-                    findings.extend(_check_cursor_skills(root, cfg.global_extra, (home,)))
+                    selection = () if runtime in cfg.excluded_runtimes else cfg.global_extra
+                    findings.extend(_check_cursor_skills(root, selection, (home,)))
+                elif kind == "skills" and runtime in cfg.excluded_runtimes:
+                    findings.append(Finding("ok", f"{runtime}: global skills disabled in config.yaml"))
                 else:
                     findings.extend(_check_assets(root, receiver, selected, kind, runtime))
                     if kind == "agents":
