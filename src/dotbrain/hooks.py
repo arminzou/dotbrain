@@ -33,7 +33,7 @@ from time import monotonic
 from pathlib import Path
 from typing import BinaryIO, Callable, TextIO
 
-from dotbrain import config, paths
+from dotbrain import config, paths, run_cache
 
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 ANTIGRAVITY_GIT_SECONDS = 3.0
@@ -47,6 +47,7 @@ PAYLOAD_LIMIT = 10_000
 SESSION_START_SYNC_SECONDS = 10
 
 
+@run_cache.memo
 def repo_root(cwd: Path | None = None, *, timeout: float | None = None,
               run: Runner = subprocess.run) -> Path | None:
     """Return the enclosing git repo root, or None outside one (and with no git)."""
@@ -265,11 +266,12 @@ def handle_event(event: str, checkout: Path | None = None, output: str = "text")
     ``clear`` instead, whose start sync covers it. Fail-open: never raises.
     """
 
-    if event in ("compaction", "turn-end"):
-        start_sync(push_only=True, checkout=checkout)
-    elif event == "session-end":
-        start_sync(checkout=checkout)
-    else:
-        start_sync(wait=SESSION_START_SYNC_SECONDS, checkout=checkout)
-    if event not in ("turn-end", "session-end"):
-        emit_brain_context(cwd=checkout, output=output)
+    with run_cache.scope():  # the sync and the context share one Git lookup
+        if event in ("compaction", "turn-end"):
+            start_sync(push_only=True, checkout=checkout)
+        elif event == "session-end":
+            start_sync(checkout=checkout)
+        else:
+            start_sync(wait=SESSION_START_SYNC_SECONDS, checkout=checkout)
+        if event not in ("turn-end", "session-end"):
+            emit_brain_context(cwd=checkout, output=output)

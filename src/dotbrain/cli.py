@@ -10,15 +10,25 @@ from enum import Enum
 from typing import Optional
 
 import typer
-import yaml
 from dotbrain.options import HomeOption, RuntimeOption, JsonOption
 from dotbrain.results import CommandResult, TargetResult, HelpTyper, ResultGroup, render
-from dotbrain.presentation import activity, project_progress
 
 from dotbrain import __version__
-from dotbrain import projects
-from dotbrain import doctor as doctor_mod
-from dotbrain import beads as beads_mod, bootstrap as bootstrap_mod, config, home_sync, hooks, migrate, paths, skill_sources, workflows
+from dotbrain import config, hooks, paths
+from dotbrain.lazy import LazyModule
+
+# Every session hook imports this module, so whatever only some commands use loads on first use.
+yaml = LazyModule("yaml")
+asset_cli = LazyModule("dotbrain.asset_cli")
+beads_mod = LazyModule("dotbrain.beads")
+bootstrap_mod = LazyModule("dotbrain.bootstrap")
+doctor_mod = LazyModule("dotbrain.doctor")
+home_sync = LazyModule("dotbrain.home_sync")
+migrate = LazyModule("dotbrain.migrate")
+presentation = LazyModule("dotbrain.presentation")
+projects = LazyModule("dotbrain.projects")
+skill_sources = LazyModule("dotbrain.skill_sources")
+workflows = LazyModule("dotbrain.workflows")
 
 app = HelpTyper(
     cls=ResultGroup,
@@ -164,7 +174,7 @@ def bootstrap(
 
     root = Path(home).expanduser().resolve() if home is not None else paths.resolve_dotbrain_home()
     try:
-        with activity("Bootstrapping...", enabled=not json_output) as status:
+        with presentation.activity("Bootstrapping...", enabled=not json_output) as status:
             report = bootstrap_mod.prepare(
                 root, runtime, confirm=confirm if not json_output and sys.stdin.isatty() and sys.stdout.isatty() else None,
             )
@@ -181,8 +191,7 @@ def _render_doctor(report: doctor_mod.DoctorReport, *, json_output: bool = False
     if json_output:
         render(result, json_output=True)
     else:
-        from dotbrain.presentation import render_doctor
-        render_doctor(report, verbose=verbose)
+        presentation.render_doctor(report, verbose=verbose)
     if result.status != "success":
         raise typer.Exit(1)
 
@@ -197,9 +206,9 @@ def doctor(home: HomeOption = None,
     label = "Checking machine and all projects..." if all_projects else "Checking machine and project..."
     try:
         root = home.expanduser().resolve() if home else paths.resolve_dotbrain_home()
-        with activity(label, enabled=not json_output) as status:
+        with presentation.activity(label, enabled=not json_output) as status:
             report = doctor_mod.run_doctor(root, project=project, all_projects=all_projects,
-                                           progress=project_progress(status, "Checked") if all_projects else None)
+                                           progress=presentation.project_progress(status, "Checked") if all_projects else None)
     except ValueError as exc:
         render(CommandResult("doctor", "failure", errors=[str(exc)]), json_output=json_output)
         raise typer.Exit(2) from exc
@@ -228,7 +237,7 @@ def wire(
         selected_host = cfg.host if server_host is None else server_host
         if remote and selected_host:
             raise ValueError('--remote and --server-host are mutually exclusive')
-        with activity("Wiring project...", enabled=not json_output):
+        with presentation.activity("Wiring project...", enabled=not json_output):
             result = workflows.wire_project(dotbrain_home=root, repo=repo, project=project,
                     run_beads=not skip_beads, remote=remote, server_host=selected_host,
                     server_port=cfg.port if server_port is None else server_port,
@@ -267,9 +276,9 @@ def refresh(
     """Repair setup while preserving project declarations and content."""
     root = home.expanduser().resolve() if home is not None else paths.resolve_dotbrain_home()
     try:
-        with activity("Refreshing all projects..." if all_projects else "Refreshing project...", enabled=not json_output) as status:
+        with presentation.activity("Refreshing all projects..." if all_projects else "Refreshing project...", enabled=not json_output) as status:
             result = workflows.refresh_projects(root, project=project, all_projects=all_projects, runtime=runtime,
-                                                progress=project_progress(status, "Refreshing") if all_projects else None)
+                                                progress=presentation.project_progress(status, "Refreshing") if all_projects else None)
     except ValueError as exc:
         render(CommandResult('refresh', 'failure', errors=[str(exc)]), json_output=json_output)
         raise typer.Exit(2) from exc
@@ -357,7 +366,7 @@ def sync(
     """Record uncommitted home changes as sync commits, integrate the upstream, and push."""
     root = home.expanduser().resolve() if home is not None else paths.resolve_dotbrain_home()
     try:
-        with activity("Syncing home...", enabled=not json_output):
+        with presentation.activity("Syncing home...", enabled=not json_output):
             report = home_sync.sync(root, push_only=push_only, wait_for_lock=wait_for_lock)
     except ValueError as exc:
         render(CommandResult("sync", "failure", errors=[str(exc)]), json_output=json_output)
@@ -453,7 +462,7 @@ def drop_beads_db(
         if not (yes or dry_run):
             raise ValueError("beads drop-db requires --yes (or --dry-run)")
         host, port, user, ssh = _resolve_beads_server(home or paths.resolve_dotbrain_home(), server_host, server_port, server_user, ssh_host)
-        with activity("Deleting remote database...", enabled=not json_output and not dry_run):
+        with presentation.activity("Deleting remote database...", enabled=not json_output and not dry_run):
             log = beads_mod.drop_remote_beads_database(name, server_host=host, server_port=port,
                                                       server_user=user, ssh_host=ssh, dry_run=dry_run)
     except ValueError as exc:
@@ -474,7 +483,7 @@ def list_beads_db(
     """List remote database identifiers, including databases without a Brainspace."""
     try:
         host, port, user, ssh = _resolve_beads_server(home or paths.resolve_dotbrain_home(), server_host, server_port, server_user, ssh_host)
-        with activity("Listing remote databases...", enabled=not json_output):
+        with presentation.activity("Listing remote databases...", enabled=not json_output):
             databases = beads_mod.list_remote_beads_databases(server_host=host, server_port=port, server_user=user, ssh_host=ssh)
     except ValueError as exc:
         _beads_failure("beads list-db", exc, json_output, 2)
@@ -499,7 +508,7 @@ def migrate_beads(
     try:
         if all_projects and database:
             raise ValueError("--database cannot be combined with --all")
-        with activity("Preparing tracker migration...", enabled=not json_output and not dry_run):
+        with presentation.activity("Preparing tracker migration...", enabled=not json_output and not dry_run):
             targets = projects.select_projects(root, project=project, all_projects=all_projects)
             host, port, user, _ = _resolve_beads_server(root, server_host, server_port, server_user)
     except ValueError as exc:
@@ -508,7 +517,7 @@ def migrate_beads(
         _beads_failure("beads migrate", exc, json_output)
     result = CommandResult("beads migrate")
     for target in targets:
-        with activity(f"Migrating tracker for {target.project}...", enabled=not json_output and not dry_run):
+        with presentation.activity(f"Migrating tracker for {target.project}...", enabled=not json_output and not dry_run):
             migration = migrate.safe_migrate_project(dotbrain_home=root, project=target.project,
                 server_host=host, server_port=port, server_user=user, database=database, dry_run=dry_run)
         failure = migration.status in {"aborted-count-mismatch", "migrated-unverified", "failed", "skipped-unknown"}
@@ -532,7 +541,7 @@ def beads_sync(
     """Sync declared local tracker bindings and pull configured remotes; never push."""
     root = home or paths.resolve_dotbrain_home()
     try:
-        with activity("Syncing all trackers..." if all_projects else "Syncing tracker...", enabled=not json_output and not dry_run):
+        with presentation.activity("Syncing all trackers..." if all_projects else "Syncing tracker...", enabled=not json_output and not dry_run):
             targets = projects.select_projects(root, project=project, all_projects=all_projects)
             sync = beads_mod.pull_beads_for_all(root, projects=[target.project for target in targets], dry_run=dry_run)
     except ValueError as exc:
@@ -548,24 +557,22 @@ def beads_sync(
     _finish_beads(result, json_output, preview=dry_run)
 
 
-from dotbrain.asset_cli import report as _asset_report
-
 @skills_app.command("list")
 def skills_list(home: HomeOption = None, runtime: RuntimeOption = "all", project: Optional[str] = typer.Option(None, "--project", help="Show selections for a named Brainspace."), json_output: JsonOption = False) -> None:
     """Discover locally available skills."""
-    _asset_report("skills", "list", home, runtime, project, json_output)
+    asset_cli.report("skills", "list", home, runtime, project, json_output)
 
 
 @skills_app.command("link")
 def skills_link(entries: Optional[list[str]] = typer.Argument(None, help="Skills or bundles under ~/dotbrain/skills to add to the scope's selection first."), home: HomeOption = None, runtime: RuntimeOption = "all", scope: str = typer.Option("project", "--scope", help="Delivery scope: project or global."), project: Optional[str] = typer.Option(None, "--project", help="Select a named Brainspace."), repo: Optional[Path] = typer.Option(None, "--repo", help="Select a wired checkout; defaults to the current checkout."), all_projects: bool = typer.Option(False, "--all", help="Reconcile every registered project."), json_output: JsonOption = False) -> None:
     """Reconcile selected skills in project or explicit global scope, selecting ENTRIES first."""
-    _asset_report("skills", "link", home, runtime, project, json_output, scope, repo, all_projects, select=entries or ())
+    asset_cli.report("skills", "link", home, runtime, project, json_output, scope, repo, all_projects, select=entries or ())
 
 
 @skills_app.command("unlink")
 def skills_unlink(entries: list[str] = typer.Argument(..., help="Selected skills or bundles to remove from the scope's selection."), home: HomeOption = None, runtime: RuntimeOption = "all", scope: str = typer.Option("project", "--scope", help="Delivery scope: project or global."), project: Optional[str] = typer.Option(None, "--project", help="Select a named Brainspace."), repo: Optional[Path] = typer.Option(None, "--repo", help="Select a wired checkout; defaults to the current checkout."), json_output: JsonOption = False) -> None:
     """Remove ENTRIES from the project or global selection, then reconcile, pruning their links."""
-    _asset_report("skills", "link", home, runtime, project, json_output, scope, repo, deselect=entries)
+    asset_cli.report("skills", "link", home, runtime, project, json_output, scope, repo, deselect=entries)
 
 
 def _library(command: str, json_output: bool, action) -> None:
@@ -637,10 +644,10 @@ def skills_remove(name: str = typer.Argument(..., help="Skill repository under ~
 @subagents_app.command("list")
 def subagents_list(home: HomeOption = None, runtime: RuntimeOption = "all", project: Optional[str] = typer.Option(None, "--project", help="Show selections for a named Brainspace."), json_output: JsonOption = False) -> None:
     """Discover locally available custom subagents."""
-    _asset_report("agents", "list", home, runtime, project, json_output)
+    asset_cli.report("agents", "list", home, runtime, project, json_output)
 
 
 @subagents_app.command("link")
 def subagents_link(home: HomeOption = None, runtime: RuntimeOption = "all", scope: str = typer.Option("project", "--scope", help="Delivery scope: project or global."), project: Optional[str] = typer.Option(None, "--project", help="Select a named Brainspace."), repo: Optional[Path] = typer.Option(None, "--repo", help="Select a wired checkout; defaults to the current checkout."), all_projects: bool = typer.Option(False, "--all", help="Reconcile every registered project."), json_output: JsonOption = False) -> None:
     """Reconcile selected custom subagents in project or explicit global scope."""
-    _asset_report("agents", "link", home, runtime, project, json_output, scope, repo, all_projects)
+    asset_cli.report("agents", "link", home, runtime, project, json_output, scope, repo, all_projects)

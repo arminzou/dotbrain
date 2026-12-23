@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
+import sys
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -626,3 +628,19 @@ def test_refresh_outside_wired_checkout_requires_selection(dotbrain_home: Path, 
     result = runner.invoke(app, ["refresh"])
     assert result.exit_code == 2
     assert "select --project" in " ".join(result.output.split())
+
+
+@pytest.mark.parametrize("args", [["--version"], ["hook", "session-start"]])
+def test_startup_loads_only_what_the_command_uses(tmp_path: Path, args):
+    """Session hooks pay for every import on each run; load a command's own modules through LazyModule."""
+    script = f"""
+import atexit, sys
+atexit.register(lambda: print(sorted({{'rich', 'yaml', 'dotbrain.presentation', 'dotbrain.workflows',
+    'dotbrain.doctor', 'dotbrain.assets', 'dotbrain.home_sync'}} & set(sys.modules)), file=sys.stderr))
+from dotbrain.cli import app
+app({args!r})
+"""
+    result = subprocess.run([sys.executable, "-c", script], cwd=tmp_path, input="", capture_output=True, text=True,
+                            env={**os.environ, "DOTBRAIN_HOME": str(tmp_path / "home")})
+    assert result.returncode == 0, result.stderr
+    assert result.stderr.strip() == "[]"

@@ -475,3 +475,18 @@ def test_run_in_an_unwired_checkout_is_silent(tmp_path: Path, monkeypatch, launc
                                           "--format", output])
         assert result.exit_code == 0 and result.stdout_bytes == b"", checkout
     assert launches == []
+
+
+def test_session_start_looks_up_the_checkout_once(tmp_path: Path, monkeypatch, launches):
+    home = _home(tmp_path, tmp_path / "remote.git")
+    checkout = _wired_checkout(tmp_path, home)
+    (checkout / ".brain" / "DOTBRAIN.md").write_bytes(b"BODY\n")
+    monkeypatch.setenv("DOTBRAIN_HOME", str(home))
+    monkeypatch.chdir(checkout)
+    calls, popen = [], subprocess.Popen
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: calls.append(args[0]) or popen(*args, **kwargs))
+
+    result = CliRunner().invoke(app, ["hook", "session-start"])
+
+    assert b"BODY\n" in result.stdout_bytes and len(launches) == 1
+    assert calls == [["git", "rev-parse", "--show-toplevel"]]
